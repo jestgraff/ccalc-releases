@@ -1,0 +1,38 @@
+name: Verify and publish APK
+on:
+  push:
+    branches: ['incoming/*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'jestgraff/ccalc-releases' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: 'build-tools;36.0.0'
+      - name: Validate delivery and publish verified releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/publish.sh
+      - name: Remove this delivery branch
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^incoming/(check|publish)-v[0-9]+\.[0-9]+\.[0-9]+-[0-9a-f]{12}$ ]]
+          path="repos/$GITHUB_REPOSITORY/git/refs/heads/$GITHUB_REF_NAME"
+          test "$(gh api "$path" --jq .object.sha)" = "$GITHUB_SHA"
+          gh api --method DELETE "$path"
